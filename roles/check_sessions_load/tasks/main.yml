@@ -1,0 +1,41 @@
+---
+# Run `loginctl list-sessions` to get a list of active user sessions
+- name: Get list of active sessions with loginctl
+  ansible.builtin.command:
+    argv:
+      - loginctl
+      - list-sessions
+      - --no-legend
+      - --no-pager
+  register: _sessions_raw
+  changed_when: false        # do not mark the task as "changed"
+  failed_when: _sessions_raw.rc not in [0]    # fail if loginctl exits with non-zero
+
+# Read the raw CPU load averages directly from /proc/loadavg
+- name: Read system load average from /proc/loadavg
+  ansible.builtin.slurp:
+    src: /proc/loadavg
+  register: _loadavg_raw
+  changed_when: false        # reading a file never marks the system as changed
+
+# Compute facts based on sessions and load:
+# - list of sessions
+# - whether there are no active sessions
+# - the 1-minute CPU load average
+# - whether the CPU load is below the given threshold
+- name: Compute sessions/load facts
+  ansible.builtin.set_fact:
+    csload_sessions_lines: "{{ _sessions_raw.stdout_lines | default([]) }}"
+    csload_no_active_session: "{{ (_sessions_raw.stdout_lines | default([]) | length == 0) | bool }}"
+    csload_cpu_load: "{{ (_loadavg_raw.content | b64decode).split()[0] | float }}"
+    csload_low_cpu_load: "{{ (((_loadavg_raw.content | b64decode).split()[0] | float) < cpu_low_threshold) | bool }}"
+    cacheable: true
+
+# Optional: show a summary immediately when the role runs
+- name: Summary (role)
+  ansible.builtin.debug:
+    msg:
+      no_active_session: "{{ csload_no_active_session }}"
+      cpu_load: "{{ csload_cpu_load }}"
+      low_cpu_load: "{{ csload_low_cpu_load }}"
+      cpu_low_threshold: "{{ cpu_low_threshold }}"

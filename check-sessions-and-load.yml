@@ -1,0 +1,38 @@
+---
+# Playbook: Check active sessions and CPU load on localhost
+- name: Check active sessions and CPU load
+  hosts: localhost
+  gather_facts: false   # we don’t need the full Ansible facts, only our custom ones
+
+  roles:
+    # Run the custom role "check_sessions_load"
+    # This role collects:
+    #   - active login sessions (via loginctl)
+    #   - current CPU load (from /proc/loadavg)
+    # and sets namespaced facts: csload_*
+    - role: check_sessions_load
+      # You can override the CPU threshold here or with "-e cpu_low_threshold=0.5"
+      # cpu_low_threshold: 0.1
+
+  tasks:
+    # Show all the computed facts, always visible regardless of conditions.
+    - name: Debug facts (always show values)
+      ansible.builtin.debug:
+        msg:
+          no_active_session: "{{ csload_no_active_session }}"
+          cpu_load: "{{ csload_cpu_load }}"
+          low_cpu_load: "{{ csload_low_cpu_load }}"
+          cpu_low_threshold: "{{ cpu_low_threshold }}"
+
+    # If there are active sessions, print the list of sessions.
+    - name: Show active sessions if any
+      ansible.builtin.debug:
+        msg: "{{ csload_sessions_lines }}"
+      when: not csload_no_active_session
+
+    # If no one is logged in *and* the CPU load is below the threshold,
+    # display a message — useful for deciding if the system is "idle".
+    - name: Show message if there are no active sessions and low CPU load
+      ansible.builtin.debug:
+        msg: "no active sessions and low CPU load"
+      when: csload_no_active_session and csload_low_cpu_load
