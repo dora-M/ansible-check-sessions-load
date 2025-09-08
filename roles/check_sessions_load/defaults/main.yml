@@ -1,3 +1,3 @@
 ---
-# prag implicit; se poate suprascrie cu -e cpu_low_threshold=0.5
+# implicit threshold; can be overridden with -e cpu_low_threshold=0.5
 cpu_low_threshold: 0.1
